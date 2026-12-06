@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Universe in Hand</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root { --ink: #e9eef7; --dim: rgba(233, 238, 247, .55); --faint: rgba(233, 238, 247, .28); --gold: #ffd9a0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: var(--ink); overflow: hidden;
+    font-family: Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+  /* title + hint fade in once the scene is running */
+  header, .hint { position: fixed; z-index: 2; pointer-events: none; opacity: 0; transition: opacity 2.5s ease 1.2s; }
+  body.ready header, body.ready .hint { opacity: 1; }
+  header { top: 32px; left: 40px; }
+  header .eyebrow { font-size: 11px; letter-spacing: .42em; color: var(--faint); text-transform: uppercase; }
+  header h1 { margin: 8px 0 0; font-weight: 200; font-size: 30px; letter-spacing: .32em; text-transform: uppercase; }
+  .hint { bottom: 30px; left: 50%; transform: translateX(-50%); font-size: 12px; letter-spacing: .18em;
+    color: var(--faint); text-transform: uppercase; white-space: nowrap; transition: opacity 1s; }
+  body.visiting .hint { opacity: 0; transition-delay: 0s; }
+
+  /* world labels */
+  #labels { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
+  .label { position: absolute; left: 0; top: 0; pointer-events: auto; background: none; border: 0; padding: 4px 8px;
+    color: var(--ink); text-align: center; cursor: pointer; font: inherit; translate: -50% 0;
+    display: flex; flex-direction: column; align-items: center; gap: 3px; opacity: calc(var(--o, 1) * .8); transition: opacity .4s; }
+  .label i { width: 1px; height: 14px; background: linear-gradient(var(--faint), transparent); margin-bottom: 2px; }
+  .label b { font-weight: 300; font-size: 12px; letter-spacing: .3em; text-transform: uppercase; }
+  .label small { font-size: 10px; letter-spacing: .14em; color: var(--faint); text-transform: uppercase; }
+  .label.hover, .label:hover { opacity: 1; }
+  .label.hover b { color: var(--gold); }
+  .label.hidden { opacity: 0; pointer-events: none; }
+
+  /* panel shown when visiting a world */
+  /* buttons sit near the middle of the screen: easy to reach with a pointing hand, far from the camera's edges */
+  #panel { position: fixed; z-index: 3; left: 50%; bottom: 18vh; width: min(560px, 90vw); text-align: center; opacity: 0;
+    transform: translate(-50%, 14px); transition: opacity 1.2s ease, transform 1.2s ease; pointer-events: none; }
+  #panel.show { transform: translate(-50%, 0) !important; }
+  #panel.show { opacity: 1; pointer-events: auto; }
+  #panel .kind, #panel h2, #panel p { text-shadow: 0 1px 12px rgba(0, 0, 0, .8); }
+  #panel .kind { font-size: 11px; letter-spacing: .36em; text-transform: uppercase; color: var(--gold); opacity: .8; }
+  #panel h2 { margin: 10px 0 10px; font-weight: 200; font-size: 44px; letter-spacing: .08em; }
+  #panel p { margin: 0 0 24px; font-weight: 300; font-size: 15px; line-height: 1.6; color: var(--dim); }
+  #panel .row { display: flex; gap: 14px; justify-content: center; }
+  .btn { font: inherit; font-size: 11px; letter-spacing: .24em; text-transform: uppercase; color: var(--ink);
+    background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .18); padding: 11px 18px;
+    border-radius: 999px; cursor: pointer; backdrop-filter: blur(6px); transition: background .3s, border-color .3s, box-shadow .3s; }
+  .btn.big { font-size: 13px; padding: 18px 34px; min-width: 190px; }
+  /* a hand resting on a button: gold outline, and a fill that grows to the right until it presses */
+  .btn.dwelling { border-color: rgba(255, 217, 160, .9); box-shadow: 0 0 24px rgba(255, 200, 120, .35);
+    background: linear-gradient(90deg, rgba(255, 210, 140, .32) calc(var(--p, 0) * 100%), rgba(255, 255, 255, .05) calc(var(--p, 0) * 100%)); }
+  .btn:hover { background: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .4); }
+  .btn.primary { border-color: rgba(255, 217, 160, .55); color: var(--gold); }
+  .btn[disabled] { opacity: .4; cursor: default; }
+
+  /* hand control */
+  #hud { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 5; pointer-events: none; }
+  #handsBtn { position: fixed; z-index: 6; top: 32px; right: 40px; opacity: 0; transition: opacity 2s ease 1.5s, background .3s, border-color .3s; }
+  body.ready #handsBtn { opacity: 1; }
+  body.hands-on #handsBtn { border-color: rgba(140, 230, 255, .6); color: #bdf0ff; }
+  #camInset { position: fixed; z-index: 4; right: 24px; bottom: 24px; width: 220px; aspect-ratio: 16 / 9; border-radius: 10px;
+    overflow: hidden; border: 1px solid rgba(140, 230, 255, .3); background: #000; opacity: 0; transform: translateY(10px);
+    transition: opacity .8s, transform .8s; pointer-events: none; }
+  body.hands-on #camInset { opacity: .85; transform: none; }
+  #camInset video, #camInset canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #camInset video { transform: scaleX(-1); opacity: .45; filter: grayscale(1) contrast(1.2); }
+  #handTip { position: fixed; z-index: 4; left: 50%; bottom: 58px; transform: translateX(-50%); max-width: min(760px, 90vw);
+    text-align: center; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: rgba(189, 240, 255, .7);
+    opacity: 0; transition: opacity .8s; pointer-events: none; }
+  body.hands-on #handTip, body.hands-tip #handTip { opacity: 1; }
+  body.hands-on .gpu-note { bottom: 160px; }
+  /* inside a world: the harp */
+  #harpHud { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 4; pointer-events: none; }
+  #harpBar { position: fixed; z-index: 6; left: 50%; top: 9vh; transform: translate(-50%, -8px); display: flex; flex-direction: column;
+    align-items: center; gap: 14px; text-align: center; opacity: 0; transition: opacity 1s ease, transform 1s ease; pointer-events: none; }
+  #harpBar .where span { display: block; font-size: 11px; letter-spacing: .36em; text-transform: uppercase; color: var(--gold); opacity: .8; }
+  #harpBar .where b { display: block; margin-top: 6px; font-weight: 200; font-size: 34px; letter-spacing: .08em; }
+  #harpBar .row { display: flex; gap: 14px; }
+  #harpTip { position: fixed; z-index: 4; left: 50%; bottom: 30px; transform: translateX(-50%); width: min(900px, 92vw); text-align: center;
+    font-size: 11px; line-height: 1.8; letter-spacing: .14em; text-transform: uppercase; color: rgba(233, 238, 247, .5);
+    opacity: 0; transition: opacity 1s; pointer-events: none; }
+  #harpTip span { color: rgba(233, 238, 247, .3); }
+  body.in-harp #harpBar { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; transition-delay: 2s; }
+  body.in-harp #harpTip { opacity: 1; transition-delay: 2.5s; }
+  /* Kharon: the conversation */
+  #talkUi { position: fixed; z-index: 4; left: 50%; bottom: 17vh; transform: translateX(-50%); width: min(900px, 90vw);
+    text-align: center; opacity: 0; transition: opacity 1s ease 1.5s; pointer-events: none; }
+  body.in-talk #talkUi { opacity: 1; }
+  body.in-talk #clearBtn { display: none; }   /* in Kharon you change who you talk to by asking for someone else */
+  #talkUi .who b { display: block; font-weight: 200; font-size: 26px; letter-spacing: .14em; }
+  #talkUi .who small { display: block; margin-top: 6px; font-size: 11px; letter-spacing: .3em; text-transform: uppercase; color: var(--gold); opacity: .85; }
+  #talkThem { margin: 22px 0 0; min-height: 1.5em; font-weight: 300; font-size: 24px; line-height: 1.6; text-shadow: 0 2px 16px rgba(0, 0, 0, .9); }
+  #talkYou { margin: 12px 0 0; min-height: 1.2em; font-size: 15px; color: var(--dim); font-style: italic; text-shadow: 0 2px 12px rgba(0, 0, 0, .9); }
+  #talkYou:not(:empty)::before { content: '“'; } #talkYou:not(:empty)::after { content: '”'; }
+  /* Ember Stage: the live show */
+  #vjUi { position: fixed; z-index: 4; left: 50%; bottom: 24vh; transform: translateX(-50%); width: min(900px, 90vw); text-align: center;
+    opacity: 0; transition: opacity 1.2s ease; pointer-events: none; text-shadow: 0 2px 24px rgba(0, 0, 0, .9); }
+  #vjUi.show { opacity: 1; }
+  #vjMsg { font-weight: 200; font-size: 44px; letter-spacing: .5em; margin-right: -.5em; }
+  #vjSub { margin-top: 14px; font-size: 15px; letter-spacing: .08em; color: var(--dim); }
+  body.in-vj #clearBtn { display: none; }
+  #vjCombo { position: fixed; z-index: 4; right: 6vw; top: 38vh; text-align: right; opacity: 0; transition: opacity .4s ease; pointer-events: none;
+    text-shadow: 0 2px 24px rgba(0, 0, 0, .9); }
+  #vjCombo.show { opacity: 1; }
+  #vjComboN { display: block; font-weight: 200; font-size: 64px; letter-spacing: .06em; line-height: 1; }
+  #vjCombo.pop #vjComboN { animation: vjPop .35s ease-out; }
+  @keyframes vjPop { from { transform: scale(1.45); color: #fff; } to { transform: scale(1); } }
+  #vjComboBar { height: 2px; width: 160px; margin: 10px 0 8px auto; background: var(--gold); transform-origin: right; }
+  #vjComboHint { font-size: 12px; letter-spacing: .2em; text-transform: uppercase; color: var(--dim); }
+  body.in-harp #labels, body.in-harp .hint, body.in-harp #handTip { opacity: 0 !important; pointer-events: none; }
+  .gpu-note { position: fixed; z-index: 4; right: 24px; bottom: 24px; max-width: 360px; font-size: 12px; line-height: 1.55;
+    color: var(--dim); background: rgba(20, 16, 10, .72); border: 1px solid rgba(255, 217, 160, .35); border-radius: 10px;
+    padding: 12px 34px 12px 14px; backdrop-filter: blur(8px); }
+  .gpu-note b { color: var(--gold); font-weight: 500; }
+  .gpu-note button { position: absolute; top: 6px; right: 8px; background: none; border: 0; color: var(--dim); font-size: 16px; cursor: pointer; }
+  @media (max-width: 640px) {
+    header { top: 20px; left: 16px; } header h1 { font-size: 20px; }
+    #panel { bottom: 10vh; } #panel h2 { font-size: 32px; } .btn.big { min-width: 0; padding: 16px 22px; }
+    .hint { white-space: normal; text-align: center; width: calc(100% - 32px); }
+  }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="labels"></div>
+<canvas id="harpHud"></canvas>
+<canvas id="hud"></canvas>
+
+<section id="harpBar">
+  <div class="where"><span>Inside</span><b id="harpName"></b></div>
+  <div class="row">
+    <button class="btn big" id="clearBtn" data-dwell data-press-ms="1000" title="Remove everything (C)">Clear</button>
+    <button class="btn big primary" id="leaveBtn" data-dwell title="Back out to space (Esc)">Leave world</button>
+  </div>
+</section>
+<section id="talkUi">
+  <div class="who"><b id="talkName">A voice in Kharon</b><small id="talkState"></small></div>
+  <p id="talkThem"></p>
+  <p id="talkYou"></p>
+</section>
+<section id="vjUi"><div id="vjMsg"></div><div id="vjSub"></div></section>
+<section id="vjCombo"><b id="vjComboN"></b><div id="vjComboBar"></div><span id="vjComboHint"></span></section>
+<div id="harpTip">Pinch two stars with both hands and hold until the rings fill · Release to stretch a string · Swipe a finger across a string to play ·
+  Hold a fist until the ring fills, then open your hand for a supernova<br>
+  <span>To press a button, pinch thumb, index and middle finger together and hold it on the button (Clear 1 s, Leave 3 s) · Mouse: click two stars · drag across strings · N = supernova</span></div>
+
+<button class="btn" id="handsBtn" title="Control the universe with your hands (uses the webcam)">✋ Hands</button>
+<div id="camInset"><video id="camVideo" autoplay playsinline muted></video><canvas id="camSkel"></canvas></div>
+<div id="handTip"></div>
+
+<header>
+  <div class="eyebrow">A playable universe</div>
+  <h1>Universe in Hand</h1>
+</header>
+
+<div class="hint">Drag to look around · Scroll or W / S to fly · Click a world to travel · Esc home</div>
+
+<section id="panel">
+  <div class="kind"></div>
+  <h2></h2>
+  <p></p>
+  <div class="row">
+    <button class="btn big primary" id="enterBtn" data-dwell title="Enter this world and play its harp (Enter key)">Enter world</button>
+    <button class="btn big" id="backBtn" data-dwell>Back to universe</button>
+  </div>
+</section>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+</script>
+<script type="module" src="main.js?v=26"></script>
+</body>
+</html>

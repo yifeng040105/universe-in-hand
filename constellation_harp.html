@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<title>Constellation Harp · 星座竖琴</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,sans-serif;color:#cfe}
+  canvas,video{position:absolute;inset:0;width:100%;height:100%}
+  video{object-fit:cover;transform:scaleX(-1);opacity:.28;mix-blend-mode:screen;filter:grayscale(1)}
+  #ui{position:absolute;left:16px;top:14px;font-size:13px;line-height:1.6;background:rgba(0,0,0,.5);padding:10px 14px;border-radius:8px;max-width:360px}
+  #info{position:absolute;right:16px;bottom:14px;font-size:13px;text-align:right;background:rgba(0,0,0,.5);padding:8px 12px;border-radius:8px}
+  #start{position:absolute;inset:0;margin:auto;width:240px;height:56px;font-size:18px;border:1px solid #6fd;background:#012;color:#aff;border-radius:28px;cursor:pointer;z-index:5}
+  kbd{background:#234;padding:0 5px;border-radius:3px}
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<video id="video" autoplay playsinline muted></video>
+<canvas id="fx"></canvas>
+<div id="ui">
+  <b>✦ Constellation Harp 星座竖琴</b><br>
+  ① 双手<b>捏合</b>拉出一根线<br>
+  ② 松手 → 线的两头<b>吸附到最近的星星</b>，变成琴弦<br>
+  ③ 张开的食指<b>划过</b>琴弦 → 发声<br>
+  短弦 = 明亮的声音，长弦 = 低沉的声音<br>
+  <kbd>←</kbd><kbd>→</kbd> 换星空　<kbd>R</kbd> 随机　<kbd>Z</kbd> 撤销　<kbd>C</kbd> 清空　<kbd>S</kbd> 保存星座<br>
+  <span id="status">等待启动…</span>
+</div>
+<div id="info"></div>
+<button id="start">✦ 开始</button>
+
+<script type="module">
+import { HandLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+const DPR = devicePixelRatio;
+const bg = document.getElementById('bg'), bgx = bg.getContext('2d');
+const fx = document.getElementById('fx'), ctx = fx.getContext('2d');
+const video = document.getElementById('video');
+const statusEl = document.getElementById('status'), infoEl = document.getElementById('info');
+let W, H;
+function resize(){ W = bg.width = fx.width = innerWidth * DPR; H = bg.height = fx.height = innerHeight * DPR; drawBackground(); }
+addEventListener('resize', resize);
+
+/* ---------- 读取第 2 步的分析结果 ---------- */
+function parseCSV(t){
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < t.length; i++){
+    const c = t[i];
+    if (q){ if (c === '"'){ if (t[i+1] === '"'){ f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === ','){ row.push(f); f = ''; }
+    else if (c === '\n'){ row.push(f); rows.push(row); row = []; f = ''; }
+    else if (c !== '\r') f += c;
+  }
+  if (f || row.length){ row.push(f); rows.push(row); }
+  const head = rows.shift();
+  return rows.filter(r => r.length === head.length).map(r => Object.fromEntries(head.map((k, i) => [k, r[i]])));
+}
+
+let starsData, skies = [], sounds = [], skyIndex = 0, sky = null;
+async function loadData(){
+  starsData = await (await fetch('data/stars.json')).json();
+  const imgs = parseCSV(await (await fetch('data/images_analysis.csv')).text());
+  skies = imgs.filter(r => r.keep === 'True' && (starsData[r.file] || []).length >= 4);
+  const snds = parseCSV(await (await fetch('data/sounds_analysis.csv')).text())
+    .filter(r => r.keep === 'True')
+    .sort((a, b) => parseFloat(a.brightness) - parseFloat(b.brightness));
+  statusEl.textContent = `加载声音 0/${snds.length}…`;
+  let n = 0;
+  await Promise.all(snds.map(async r => {
+    try {
+      const buf = await audio.decodeAudioData(await (await fetch('data/sounds/' + r.file)).arrayBuffer());
+      sounds.push({ ...r, buffer: buf });
+    } catch(e){ console.warn('跳过声音', r.file); }
+    statusEl.textContent = `加载声音 ${++n}/${snds.length}…`;
+  }));
+  sounds.sort((a, b) => parseFloat(a.brightness) - parseFloat(b.brightness));
+}
+
+function loadSky(i){
+  skyIndex = (i + skies.length) % skies.length;
+  const r = skies[skyIndex];
+  const img = new Image();
+  img.onload = () => { sky = { ...r, img, stars: starsData[r.file] }; strings.length = 0; drawBackground(); };
+  img.src = 'data/images/' + r.file;
+  infoEl.innerHTML = `${r.title}<br><span style="opacity:.6">${r.category} · ${skyIndex + 1}/${skies.length}</span>`;
+}
+
+/* 背景图 cover 显示，星星坐标跟着换算 */
+function skyTransform(){
+  const iw = sky.img.width, ih = sky.img.height, s = Math.max(W / iw, H / ih);
+  return { s, ox: (W - iw * s) / 2, oy: (H - ih * s) / 2, iw, ih };
+}
+function starPos(st){
+  const t = skyTransform();
+  return { x: t.ox + st[0] * t.iw * t.s, y: t.oy + st[1] * t.ih * t.s, b: st[2] };
+}
+function drawBackground(){
+  bgx.fillStyle = '#000'; bgx.fillRect(0, 0, W, H);
+  if (!sky) return;
+  const t = skyTransform();
+  bgx.globalAlpha = .55;
+  bgx.drawImage(sky.img, t.ox, t.oy, t.iw * t.s, t.ih * t.s);
+  bgx.globalAlpha = 1;
+}
+
+/* ---------- 声音：播放下载的音频 + 空间混响 ---------- */
+let audio, master;
+function makeReverb(){
+  const len = audio.sampleRate * 3.5, ir = audio.createBuffer(2, len, audio.sampleRate);
+  for (let c = 0; c < 2; c++){ const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
+  const conv = audio.createConvolver(); conv.buffer = ir; return conv;
+}
+const PENTA = [0, 2, 4, 7, 9];
+function snapPenta(semi){
+  const oct = Math.floor(semi / 12), d = semi - oct * 12;
+  let best = 0; for (const p of PENTA.concat(12)) if (Math.abs(p - d) < Math.abs(best - d)) best = p;
+  return oct * 12 + best;
+}
+function assignSound(L){
+  const minL = 0.08 * W, maxL = 0.85 * W;
+  const t = Math.min(1, Math.max(0, (L - minL) / (maxL - minL)));     // 0 = 短, 1 = 长
+  const idx = Math.round((1 - t) * (sounds.length - 1));              // 短弦 → 明亮的声音
+  const semi = snapPenta(Math.round((0.5 - t) * 24));                 // 再微调音高：-12 ~ +12 半音
+  return { sound: sounds[idx], rate: Math.pow(2, semi / 12) };
+}
+function play(str, vel){
+  const now = audio.currentTime;
+  const src = audio.createBufferSource(); src.buffer = str.sound.buffer; src.playbackRate.value = str.rate;
+  const g = audio.createGain();
+  g.gain.setValueAtTime(vel, now); g.gain.exponentialRampToValueAtTime(0.001, now + 3.5);
+  src.connect(g).connect(master); src.start(now); src.stop(now + 3.6);
+}
+
+/* ---------- 启动 ---------- */
+let landmarker;
+document.getElementById('start').onclick = async (e) => {
+  e.target.remove();
+  audio = new AudioContext();
+  master = audio.createGain(); master.gain.value = .9;
+  const rev = makeReverb(), wet = audio.createGain(); wet.gain.value = .35;
+  master.connect(audio.destination); master.connect(rev).connect(wet).connect(audio.destination);
+  try {
+    statusEl.textContent = '读取数据…';
+    await loadData();
+  } catch(err){
+    statusEl.innerHTML = '❌ 读不到 data 文件夹。<br>请用 <kbd>python -m http.server</kbd> 打开本页面（见说明）';
+    return;
+  }
+  resize(); loadSky(Math.floor(Math.random() * skies.length));
+  statusEl.textContent = '加载手部模型…';
+  const fs = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  landmarker = await HandLandmarker.createFromOptions(fs, {
+    baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", delegate: "GPU" },
+    runningMode: "VIDEO", numHands: 2
+  });
+  video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 } });
+  await video.play();
+  statusEl.textContent = `运行中 ✓　${skies.length} 张星空 · ${sounds.length} 个声音`;
+  requestAnimationFrame(loop);
+};
+
+addEventListener('keydown', e => {
+  if (!sky) return;
+  const k = e.key.toLowerCase();
+  if (k === 'arrowright') loadSky(skyIndex + 1);
+  if (k === 'arrowleft') loadSky(skyIndex - 1);
+  if (k === 'r') loadSky(Math.floor(Math.random() * skies.length));
+  if (k === 'c') strings.length = 0;
+  if (k === 'z') strings.pop();
+  if (k === 's') saveConstellation();
+});
+
+/* 按 S：把当前星座存成 JSON，交给 Blender */
+function saveConstellation(){
+  if (!strings.length) return;
+  const used = [...new Set(strings.flatMap(s => [s.a, s.b]))];
+  const data = {
+    sky_image: 'data/images/' + sky.file, sky_title: sky.title, sky_category: sky.category,
+    image_aspect: sky.img.width / sky.img.height,
+    stars: used.map(i => ({ id: i, x: sky.stars[i][0], y: sky.stars[i][1], brightness: sky.stars[i][2] })),
+    strings: strings.map(s => ({ from: s.a, to: s.b, sound: s.sound.name, sound_type: s.sound.sound_type,
+      pitch_rate: +s.rate.toFixed(3), hue: Math.round(s.hue) })),
+    created: new Date().toISOString()
+  };
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  a.download = `constellation_${Date.now()}.json`;
+  a.click();
+  statusEl.textContent = `✓ 已保存星座（${data.stars.length} 颗星，${data.strings.length} 根弦）`;
+}
+
+/* ---------- 手部坐标 ---------- */
+function toScreen(p){
+  const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(W / vw, H / vh);
+  return { x: W - (p.x * vw * s + (W - vw * s) / 2), y: p.y * vh * s + (H - vh * s) / 2 };
+}
+const dist = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+function nearestStar(p, exclude = -1){
+  let best = -1, bd = Infinity;
+  sky.stars.forEach((st, i) => { if (i === exclude) return; const d = dist(p, starPos(st)); if (d < bd){ bd = d; best = i; } });
+  return best;
+}
+function segIntersect(p1, p2, p3, p4){
+  const d = (p2.x - p1.x) * (p4.y - p3.y) - (p2.y - p1.y) * (p4.x - p3.x);
+  if (Math.abs(d) < 1e-6) return null;
+  const u = ((p3.x - p1.x) * (p4.y - p3.y) - (p3.y - p1.y) * (p4.x - p3.x)) / d;
+  const t = ((p3.x - p1.x) * (p2.y - p1.y) - (p3.y - p1.y) * (p2.x - p1.x)) / d;
+  return (u >= 0 && u <= 1 && t >= 0 && t <= 1) ? t : null;
+}
+
+/* ---------- 主循环 ---------- */
+const strings = [], sparks = [];
+let draft = null, prevTips = {}, lastVT = -1, hands = [];
+const CONN = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+
+function loop(now){
+  requestAnimationFrame(loop);
+  ctx.clearRect(0, 0, W, H);
+  if (!sky) return;
+  if (video.currentTime !== lastVT){
+    lastVT = video.currentTime;
+    hands = landmarker.detectForVideo(video, now).landmarks.map(lm => lm.map(toScreen));
+  }
+
+  drawStars(now);
+
+  const pinches = [], tips = {};
+  hands.forEach((h, i) => {
+    const pinch = dist(h[4], h[8]) < dist(h[0], h[9]) * 0.35;
+    if (pinch) pinches.push({ x: (h[4].x + h[8].x) / 2, y: (h[4].y + h[8].y) / 2 });
+    else tips[i] = h[8];
+    drawHand(h, pinch);
+  });
+
+  // 拉线 → 松手时吸附到星星
+  if (pinches.length === 2){
+    const a = nearestStar(pinches[0]), b = nearestStar(pinches[1], a);
+    draft = { p: pinches, a, b };
+  } else if (draft){
+    const { a, b } = draft;
+    if (a >= 0 && b >= 0 && !strings.some(s => (s.a === a && s.b === b) || (s.a === b && s.b === a))){
+      const L = dist(starPos(sky.stars[a]), starPos(sky.stars[b]));
+      const str = { a, b, ...assignSound(L), amp: 0, lastPluck: 0, hue: 0 };
+      str.hue = 180 + (Math.log2(str.rate) + 1) * 60;
+      strings.push(str);
+      play(str, 0.3);
+      spawnSparks(str, 0.5, 25);
+    }
+    draft = null;
+  }
+
+  // 拨弦
+  for (const k in tips){
+    const p = prevTips[k]; if (!p) continue;
+    for (const s of strings){
+      const A = starPos(sky.stars[s.a]), B = starPos(sky.stars[s.b]);
+      const t = segIntersect(p, tips[k], A, B);
+      if (t !== null && now - s.lastPluck > 180){
+        const speed = Math.min(1, dist(p, tips[k]) / (0.05 * W));
+        s.lastPluck = now; s.amp = 16 * DPR * (0.4 + speed);
+        play(s, 0.35 + 0.55 * speed);
+        spawnSparks(s, t, 40);
+      }
+    }
+  }
+  prevTips = tips;
+
+  strings.forEach(s => drawString(s, now));
+  if (draft) drawDraft(draft);
+  drawSparks();
+}
+
+/* ---------- 绘制 ---------- */
+function drawStars(now){
+  const used = new Set(strings.flatMap(s => [s.a, s.b]));
+  sky.stars.forEach((st, i) => {
+    const p = starPos(st), tw = 0.6 + 0.4 * Math.sin(now * 0.003 + i * 1.7);
+    ctx.strokeStyle = used.has(i) ? 'rgba(255,240,180,.95)' : `rgba(200,230,255,${0.25 + 0.35 * tw})`;
+    ctx.lineWidth = 1.2 * DPR;
+    ctx.beginPath(); ctx.arc(p.x, p.y, (used.has(i) ? 9 : 5 + 3 * st[2]) * DPR, 0, 7); ctx.stroke();
+  });
+}
+function drawHand(h, pinch){
+  ctx.lineWidth = 2.5 * DPR; ctx.strokeStyle = 'rgba(80,220,120,.7)';
+  ctx.beginPath(); for (const [i, j] of CONN){ ctx.moveTo(h[i].x, h[i].y); ctx.lineTo(h[j].x, h[j].y); } ctx.stroke();
+  ctx.fillStyle = 'rgba(255,70,70,.85)';
+  for (const p of h){ ctx.beginPath(); ctx.arc(p.x, p.y, 3.5 * DPR, 0, 7); ctx.fill(); }
+  if (pinch){
+    ctx.strokeStyle = '#fa4'; ctx.lineWidth = 2 * DPR;
+    ctx.beginPath(); ctx.arc((h[4].x + h[8].x) / 2, (h[4].y + h[8].y) / 2, 12 * DPR, 0, 7); ctx.stroke();
+  }
+}
+function drawDraft(d){
+  const [p, q] = d.p;
+  ctx.save(); ctx.setLineDash([12 * DPR, 9 * DPR]);
+  ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2.5 * DPR;
+  ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+  // 预览：将要吸附到的两颗星
+  if (d.a >= 0 && d.b >= 0){
+    const A = starPos(sky.stars[d.a]), B = starPos(sky.stars[d.b]);
+    ctx.setLineDash([3 * DPR, 7 * DPR]); ctx.strokeStyle = 'rgba(255,230,150,.6)'; ctx.lineWidth = 1.5 * DPR;
+    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(A.x, A.y); ctx.moveTo(q.x, q.y); ctx.lineTo(B.x, B.y); ctx.stroke();
+    ctx.setLineDash([]); ctx.strokeStyle = '#ffe9a0'; ctx.lineWidth = 2 * DPR;
+    for (const s of [A, B]){ ctx.beginPath(); ctx.arc(s.x, s.y, 14 * DPR, 0, 7); ctx.stroke(); }
+  }
+  ctx.restore();
+}
+function drawTicks(a, b, col){
+  const L = dist(a, b), n = Math.floor(L / (36 * DPR)), ux = (b.x - a.x) / L, uy = (b.y - a.y) / L;
+  ctx.strokeStyle = col; ctx.lineWidth = 1.2 * DPR; ctx.beginPath();
+  for (let i = 1; i < n; i++){
+    const x = a.x + ux * L * i / n, y = a.y + uy * L * i / n, h = (i % 5 === 0 ? 10 : 5) * DPR;
+    ctx.moveTo(x + uy * h, y - ux * h); ctx.lineTo(x - uy * h, y + ux * h);
+  }
+  ctx.stroke();
+}
+function drawString(s, now){
+  const A = starPos(sky.stars[s.a]), B = starPos(sky.stars[s.b]), L = dist(A, B);
+  const nx = -(B.y - A.y) / L, ny = (B.x - A.x) / L;
+  s.amp *= 0.955;
+  const pts = [];
+  for (let i = 0; i <= 50; i++){
+    const t = i / 50, off = s.amp * Math.sin(Math.PI * t) * Math.sin(now * 0.03 * s.rate + t * 3);
+    pts.push({ x: A.x + (B.x - A.x) * t + nx * off, y: A.y + (B.y - A.y) * t + ny * off });
+  }
+  const glow = 0.5 + Math.min(1, s.amp / 10), col = `hsla(${s.hue},100%,72%,`;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (const [w, al] of [[12, .08 * glow], [6, .25 * glow], [2, .95]]){
+    ctx.strokeStyle = col + al + ')'; ctx.lineWidth = w * DPR; ctx.shadowColor = col + '1)'; ctx.shadowBlur = 18 * glow;
+    ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke();
+  }
+  ctx.restore();
+  drawTicks(A, B, col + '.4)');
+  ctx.fillStyle = col + '.75)'; ctx.font = `${11 * DPR}px system-ui`;
+  ctx.fillText(s.sound.name.replace(/\.(wav|mp3|aif+|flac|ogg)$/i, '').slice(0, 24), (A.x + B.x) / 2 + nx * 16 * DPR, (A.y + B.y) / 2 + ny * 16 * DPR);
+}
+function spawnSparks(s, t, n){
+  for (let i = 0; i < n; i++) sparks.push({ s, t, v: (Math.random() < .5 ? -1 : 1) * (0.004 + Math.random() * 0.012),
+    life: 1, jx: Math.random() - .5, jy: Math.random() - .5, hue: s.hue + Math.random() * 60 - 30 });
+}
+function drawSparks(){
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (let i = sparks.length - 1; i >= 0; i--){
+    const p = sparks[i]; p.t += p.v; p.life -= 0.018;
+    if (p.life <= 0 || p.t < 0 || p.t > 1 || !strings.includes(p.s)){ sparks.splice(i, 1); continue; }
+    const A = starPos(sky.stars[p.s.a]), B = starPos(sky.stars[p.s.b]);
+    const x = A.x + (B.x - A.x) * p.t + p.jx * (1 - p.life) * 50, y = A.y + (B.y - A.y) * p.t + p.jy * (1 - p.life) * 50;
+    ctx.fillStyle = `hsla(${p.hue},100%,75%,${p.life})`;
+    ctx.beginPath(); ctx.arc(x, y, 2 * DPR, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+}
+resize();
+</script>
+</body>
+</html>

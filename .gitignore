@@ -1,0 +1,31 @@
+# datasets and large media live on OneDrive, not here
+data/
+renders/
+ref/
+portfolio/
+/models/
+universe/models/*.onnx
+*.mp4
+*.mov
+*.mkv
+
+# TouchDesigner / Blender working files and backups
+Backup/
+tdmcp/
+*.blend
+*.blend1
+constellation_nebula.*.toe
+nebula.toe
+constellation_*.json
+constellation_preview.png
+
+# local settings and personal notes
+.claude/
+.mcp.json
+.env
+demo-video-script.md
+
+# Python / Jupyter
+__pycache__/
+.ipynb_checkpoints/
+*.pyc

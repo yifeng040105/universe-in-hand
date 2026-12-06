@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Constellation Harp</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root{
+    --bg:#04060c;--panel:rgba(13,18,30,.72);--panel-solid:#0c111c;--line:rgba(140,170,220,.14);--line-strong:rgba(140,170,220,.28);
+    --text:#dfe8f5;--dim:#8291ab;--faint:#56627a;--accent:#7fe3ff;--warm:#ffe39a;--td:#b58cff;--blender:#ff9d5c;
+    --radius:14px;--gap:16px;--bar:58px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;color:var(--text);font:15px/1.55 "Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+    background:radial-gradient(1200px 700px at 12% -10%,rgba(80,110,255,.16),transparent 60%),
+               radial-gradient(900px 600px at 95% 10%,rgba(181,140,255,.12),transparent 60%),
+               radial-gradient(900px 700px at 60% 110%,rgba(255,157,92,.07),transparent 60%),var(--bg);
+    background-attachment:fixed}
+  a{color:var(--accent)}
+  code{font:12px ui-monospace,Consolas,monospace;color:#c8d6ee;background:rgba(255,255,255,.05);padding:1px 5px;border-radius:4px}
+  kbd{font:11px ui-monospace,Consolas,monospace;background:#1a2233;border:1px solid var(--line);padding:0 5px;border-radius:4px}
+
+  /* ---------- top bar ---------- */
+  .topbar{position:sticky;top:0;z-index:30;height:var(--bar);display:flex;align-items:center;gap:18px;padding:0 24px;
+    background:rgba(4,6,12,.78);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+  .brand{display:flex;align-items:baseline;gap:10px;margin-right:auto;white-space:nowrap}
+  .brand b{letter-spacing:.16em;font-size:14px}
+  .brand span{color:var(--dim);font-size:12px}
+  .pills{display:flex;gap:8px}
+  .pill{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--dim);padding:5px 11px;border-radius:999px;
+    background:rgba(255,255,255,.03);border:1px solid var(--line);white-space:nowrap}
+  .topbar nav{display:flex;gap:16px}
+  .topbar nav a{color:var(--dim);text-decoration:none;font-size:13px}
+  .topbar nav a:hover{color:var(--text)}
+  .dot{width:8px;height:8px;border-radius:50%;background:#4a5266;flex:none}
+  .dot.ok{background:#5be38a;box-shadow:0 0 8px #5be38a}.dot.bad{background:#ff6b6b}
+  .dot.busy{background:var(--warm);animation:p 1s infinite}
+  @keyframes p{50%{opacity:.3}}
+
+  /* ---------- studio: three live views on one screen ---------- */
+  .studio{max-width:1760px;margin:0 auto;padding:var(--gap) 24px;display:grid;gap:var(--gap);
+    grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);align-items:stretch}
+  .col{display:flex;flex-direction:column;gap:var(--gap);min-width:0}
+  .panel{position:relative;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);
+    border-radius:var(--radius);overflow:hidden;backdrop-filter:blur(10px);box-shadow:0 10px 40px rgba(0,0,0,.35)}
+  .panel::before{content:"";position:absolute;inset:0 0 auto;height:2px;background:var(--tint,var(--accent));opacity:.7}
+  .panel.harp{--tint:var(--accent)} .panel.td{--tint:var(--td)} .panel.blender{--tint:var(--blender)}
+  .ph{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--line);min-height:50px}
+  .ph .num{font:600 11px ui-monospace,Consolas,monospace;color:var(--tint,var(--accent));border:1px solid currentColor;border-radius:6px;padding:1px 6px}
+  .ph h2{font-size:15px;font-weight:600;margin:0;white-space:nowrap}
+  .ph small{color:var(--dim);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .ph .grow{flex:1}
+  .media{position:relative;background:#010207;flex:1;min-height:0}
+  .media.wide{aspect-ratio:16/9;flex:none}
+  .overlay{position:absolute;display:flex;gap:6px;z-index:3}
+  .overlay.tr{right:10px;top:10px}.overlay.tl{left:10px;top:10px}.overlay.bl{left:12px;bottom:10px}
+  .ghost{padding:5px 10px;font-size:12px;background:rgba(6,9,16,.72);backdrop-filter:blur(6px)}
+  .hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;color:var(--dim);font-size:13px;pointer-events:none}
+
+  /* buttons */
+  .btn{border:1px solid var(--line-strong);background:rgba(255,255,255,.04);color:var(--text);padding:7px 13px;border-radius:9px;cursor:pointer;font-size:13px;
+    transition:border-color .15s,background .15s}
+  .btn:hover{border-color:var(--dim);background:rgba(255,255,255,.07)}
+  .btn.on{border-color:var(--tint,var(--accent));color:var(--tint,var(--accent))}
+  .btn.primary{background:var(--tint,var(--accent));color:#08070c;border-color:transparent;font-weight:600}
+  .btn.primary:hover{filter:brightness(1.1)}
+  .btn:disabled{opacity:.4;cursor:default;filter:none}
+  .seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:9px;overflow:hidden}
+  .seg .btn{border:0;border-radius:0;padding:5px 10px;font-size:12px;background:transparent}
+  .seg .btn.on{background:rgba(255,157,92,.14)}
+
+  /* harp */
+  #stage{position:relative;flex:1;min-height:360px;background:#000;overflow:hidden}
+  #stage canvas,#stage video{position:absolute;inset:0;width:100%;height:100%}
+  #stage video{object-fit:cover;transform:scaleX(-1);opacity:.28;mix-blend-mode:screen;filter:grayscale(1)}
+  #start{position:absolute;inset:0;margin:auto;width:230px;height:56px;font-size:17px;border:1px solid var(--accent);background:rgba(2,16,24,.85);
+    color:var(--accent);border-radius:28px;cursor:pointer;z-index:5;box-shadow:0 0 30px rgba(127,227,255,.25)}
+  #hud{position:absolute;left:12px;top:10px;font-size:12px;background:rgba(0,0,0,.55);padding:5px 10px;border-radius:7px;color:var(--dim)}
+  #skyinfo{position:absolute;right:12px;bottom:10px;font-size:12px;text-align:right;background:rgba(0,0,0,.55);padding:6px 10px;border-radius:7px}
+  .controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 14px;border-top:1px solid var(--line)}
+  .controls .grow{flex:1}
+  .howto{color:var(--dim);font-size:12.5px;line-height:1.6}
+  .harp .howto{padding:0 14px 12px;margin:0}
+
+  /* TouchDesigner + Blender views */
+  #tdImg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+  #viewer canvas{display:block}
+  #stillImg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;display:none}
+  /* placeholder while the current sky has no Blender galaxy yet: the NASA image, dimmed */
+  #skyBackdrop{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.3;filter:blur(2px) saturate(.85);
+    transform:scale(1.04);display:none;z-index:1}
+  #viewer .hint{z-index:2;text-shadow:0 1px 8px #000}
+  #viewer .hint b{color:var(--text)}
+  .media:fullscreen{border-radius:0}
+  .history{display:flex;gap:6px;overflow-x:auto;padding:10px 14px;border-top:1px solid var(--line);scrollbar-width:thin}
+  .history .btn{padding:4px 9px;font-size:11.5px;white-space:nowrap;flex:none}
+  .history:empty::before{content:"No Blender galaxies yet. Play some strings, then press Send to Blender.";color:var(--faint);font-size:12px}
+
+  /* ---------- below the fold ---------- */
+  section{max-width:1760px;margin:0 auto;padding:44px 24px 8px}
+  .section-head{display:flex;align-items:baseline;gap:12px;margin-bottom:16px}
+  .section-head h2{font-size:22px;font-weight:600;margin:0}
+  .section-head small{color:var(--dim);font-size:13px}
+  .intro{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:28px;align-items:center}
+  .intro h1{font-size:40px;font-weight:650;margin:0 0 10px;letter-spacing:.01em;
+    background:linear-gradient(90deg,#fff,var(--accent) 45%,var(--td));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .lead{color:var(--dim);margin:0;max-width:760px}
+  .pipeline{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .pipeline span{border:1px solid var(--line);background:var(--panel);padding:7px 12px;border-radius:999px;font-size:12.5px}
+  .pipeline i{color:var(--faint);font-style:normal}
+  .grid2{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:var(--gap)}
+  .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap)}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px;backdrop-filter:blur(10px)}
+  .card h3{margin:0 0 6px;font-size:15px}
+  .card .howto{margin:6px 0 0}
+  .meta{color:var(--dim);font-size:12.5px;margin-bottom:12px}
+  .stats{display:flex;gap:18px;margin:6px 0 12px}
+  .stats div{font-size:12px;color:var(--dim)}
+  .stats b{display:block;font-size:22px;color:var(--text);font-weight:600}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+  .chip{border:1px solid var(--line-strong);background:transparent;color:var(--dim);padding:4px 10px;border-radius:14px;font-size:12px;cursor:pointer}
+  .chip.on{color:#000;background:var(--accent);border-color:var(--accent)}
+  .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;max-height:460px;overflow:auto;padding-right:4px}
+  .thumb{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;cursor:pointer;background:#000;border:1px solid transparent}
+  .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+  .thumb .tag{position:absolute;left:4px;bottom:4px;right:4px;font-size:10px;background:rgba(0,0,0,.65);padding:2px 5px;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .thumb.bad{opacity:.35;cursor:not-allowed}
+  .thumb.bad::after{content:"✕ rejected by CLIP";position:absolute;top:4px;left:4px;font-size:10px;color:#ff8a8a}
+  .thumb:hover:not(.bad){border-color:var(--accent)}
+  .sounds{max-height:520px;overflow:auto;padding-right:4px}
+  .snd{display:grid;grid-template-columns:28px 1fr 90px;gap:10px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--line);font-size:13px}
+  .snd button{width:28px;height:28px;border-radius:50%;border:1px solid var(--line-strong);background:#111a2a;color:var(--accent);cursor:pointer}
+  .snd .name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .snd .type{font-size:11px;color:var(--dim)}
+  .bar{height:5px;border-radius:3px;background:#1a2233;overflow:hidden}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,#4a7bff,var(--warm))}
+  .snd.off{opacity:.35}
+  #log{font:12px/1.5 ui-monospace,Consolas,monospace;color:var(--dim);background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:10px;
+    padding:10px;height:150px;overflow:auto;white-space:pre-wrap;margin-top:10px}
+  footer{color:var(--faint);font-size:12px;text-align:center;padding:40px 24px}
+
+  /* ---------- responsive ---------- */
+  @media(max-width:1100px){
+    .studio{grid-template-columns:1fr}
+    #stage{aspect-ratio:16/9;flex:none;min-height:0}
+    .intro,.grid2,.grid3{grid-template-columns:minmax(0,1fr)}
+    .topbar nav{display:none}
+  }
+  @media(max-width:640px){
+    .pills .pill span{display:none}
+    .brand span{display:none}
+    .studio,section{padding-left:12px;padding-right:12px}
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><b>✦ CONSTELLATION HARP</b><span>play the night sky with your hands</span></div>
+  <div class="pills">
+    <span class="pill"><i class="dot" id="camDot"></i><span id="camText">Camera off</span></span>
+    <span class="pill"><i class="dot" id="tdDot"></i><span id="tdText">TouchDesigner</span></span>
+    <span class="pill"><i class="dot" id="bDot"></i><span id="bText">Blender</span></span>
+  </div>
+  <nav><a href="#studio">Studio</a><a href="#about">About</a><a href="#datasets">Datasets</a><a href="#pipeline">How it works</a></nav>
+</header>
+
+<!-- ============================== STUDIO: harp + TouchDesigner + Blender ============================== -->
+<main class="studio" id="studio">
+  <!-- 01 · hand harp -->
+  <div class="panel harp" id="play">
+    <div class="ph">
+      <span class="num">01</span><h2>Hand Harp</h2><small>MediaPipe hand tracking · Freesound sounds</small>
+    </div>
+    <div id="stage">
+      <canvas id="bg"></canvas>
+      <video id="video" autoplay playsinline muted></video>
+      <canvas id="fx"></canvas>
+      <div id="hud">Press start and allow the camera</div>
+      <div id="skyinfo"></div>
+      <button id="start">✦ Start harp</button>
+    </div>
+    <div class="controls">
+      <button class="btn" data-k="prev">← Sky</button>
+      <button class="btn" data-k="next">Sky →</button>
+      <button class="btn" data-k="rand">Random</button>
+      <button class="btn" data-k="undo">Undo</button>
+      <button class="btn" data-k="clear">Clear</button>
+      <span class="grow"></span>
+      <span class="howto">strings go to TouchDesigner live</span>
+    </div>
+    <p class="howto">① Pinch both hands (thumb + index) on two stars and hold until the ring fills &nbsp;② Release to stretch a string
+      &nbsp;③ Swipe an open index finger across it to play. Short = bright, long = deep.<br>✊ Hold a fist until the ring fills, then open your hand: a <b>supernova</b> plays every string its shock wave reaches. &nbsp;
+      <kbd>←</kbd><kbd>→</kbd> sky <kbd>R</kbd> random <kbd>Z</kbd> undo <kbd>C</kbd> clear <kbd>B</kbd> Blender</p>
+  </div>
+
+  <div class="col">
+    <!-- 02 · TouchDesigner live nebula -->
+    <div class="panel td" id="nebula">
+      <div class="ph">
+        <span class="num">02</span><h2>TouchDesigner</h2><small>live GLSL nebula</small>
+        <span class="grow"></span>
+        <button class="btn ghost" id="tdFsBtn" title="Fullscreen">⛶</button>
+      </div>
+      <div class="media wide" id="tdView">
+        <img id="tdImg" alt="" style="visibility:hidden">
+        <div class="hint" id="tdHint"><div id="tdHintText">Waiting for TouchDesigner…<br>Open <code>constellation_nebula.toe</code> and keep it running.</div></div>
+        <div class="overlay bl howto" id="tdInfo"></div>
+      </div>
+    </div>
+
+    <!-- 03 · Blender 3D galaxy -->
+    <div class="panel blender" id="blender">
+      <div class="ph">
+        <span class="num">03</span><h2>Blender</h2>
+        <div class="seg" id="viewTabs"><button class="btn on" data-v="3d">3D</button><button class="btn" data-v="still">Volumetric</button></div>
+        <span class="grow"></span>
+        <button class="btn primary" id="sendBtn" disabled>Send to Blender ✦</button>
+      </div>
+      <div class="media wide" id="viewer">
+        <img id="skyBackdrop" alt="">
+        <div class="hint" id="viewHint"><div>Play a constellation, then press <b>Send to Blender</b>.<br>Your 3D galaxy appears here (about 15 s).</div></div>
+        <img id="stillImg" alt="">
+        <div class="overlay tr" id="viewTools">
+          <button class="btn ghost on" id="rotBtn" title="Auto-rotate">⟳</button>
+          <button class="btn ghost" id="resetBtn" title="Reset view">⌂</button>
+          <button class="btn ghost" id="fsBtn" title="Fullscreen">⛶</button>
+        </div>
+      </div>
+      <div class="history" id="history"></div>
+    </div>
+  </div>
+</main>
+
+<!-- ============================== ABOUT ============================== -->
+<section id="about">
+  <div class="intro">
+    <div>
+      <h1>Constellation Harp</h1>
+      <p class="lead">Real star images from NASA are analysed by AI to find the brightest stars. Pinch with both hands to stretch a string
+      between two stars, then swipe a finger across it to play sounds from Freesound. Every string you draw grows into a live nebula in
+      TouchDesigner, and the whole constellation can be built into a 3D galaxy in Blender.</p>
+    </div>
+    <div class="pipeline">
+      <span>🌌 NASA + 🔊 Freesound</span><i>→</i><span>🧠 CLIP · stars · CLAP</span><i>→</i>
+      <span>✋ MediaPipe harp</span><i>→</i><span>🌀 TouchDesigner nebula</span><i>+</i><span>🧊 Blender galaxy</span>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== DATASETS ============================== -->
+<section id="datasets">
+  <div class="section-head"><h2>Datasets</h2><small>collected from open archives, analysed with machine-learning models</small></div>
+  <div class="grid2">
+    <div class="card">
+      <h3>🌌 Star images</h3>
+      <div class="meta">Source: NASA Image Library · Model: CLIP (openai/clip-vit-base-patch32) zero-shot classification + bright-star detection</div>
+      <div class="stats" id="imgStats"></div>
+      <div class="chips" id="imgChips"></div>
+      <div class="gallery" id="gallery"></div>
+      <div class="howto">Click an image to play it on the harp.</div>
+    </div>
+    <div class="card">
+      <h3>🔊 Sounds</h3>
+      <div class="meta">Source: Freesound.org (CC licences) · Model: CLAP (laion/clap-htsat-unfused) + spectral brightness</div>
+      <div class="stats" id="sndStats"></div>
+      <div class="chips" id="sndChips"></div>
+      <div class="sounds" id="soundList"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== HOW IT WORKS ============================== -->
+<section id="pipeline">
+  <div class="section-head"><h2>How it works</h2><small>one browser page, two creative tools, connected through a local Python server</small></div>
+  <div class="grid3">
+    <div class="card">
+      <h3>✋ Hand harp</h3>
+      <p class="howto">MediaPipe Hand Landmarker tracks both hands from the webcam. A held pinch on two stars creates a string; its length picks a
+      Freesound sample and a pentatonic pitch. Swiping a fingertip across a string plays it and bursts a small canvas nebula.</p>
+    </div>
+    <div class="card" style="--tint:var(--td)">
+      <h3>🌀 TouchDesigner</h3>
+      <p class="howto">Every change to the strings is posted to <code>app.py</code>, which saves <code>renders/constellation_live.json</code>.
+      TouchDesigner watches that file and rebuilds a GLSL nebula (domain-warped fractal noise, dust lanes, bloom), then streams it back here
+      as MJPEG at about 15 fps. The network was built in TouchDesigner through <b>MCP</b> (Derivative TDMCP).</p>
+    </div>
+    <div class="card" style="--tint:var(--blender)">
+      <h3>🧊 Blender</h3>
+      <p class="howto"><b>Send to Blender</b> makes <code>app.py</code> act as an <b>MCP client</b> of mcp-for-blender: it builds the constellation,
+      a spiral galaxy and volumetric nebulae, exports a <code>.glb</code> shown above with three.js, and renders a volumetric still with Eevee.</p>
+      <div class="status" style="display:flex;gap:10px;align-items:center;margin-top:10px">
+        <button class="btn" id="checkBtn">Check Blender connection</button>
+      </div>
+      <div id="log"></div>
+    </div>
+  </div>
+</section>
+
+<footer>Constellation Harp · RCA Communication · images © NASA (public domain) · sounds from Freesound.org under their CC licences (see data/sounds.csv)</footer>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+            "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { HandLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+/* ===================== data loading ===================== */
+function parseCSV(t){
+  const rows=[];let row=[],f='',q=false;
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c==='"')q=true;else if(c===','){row.push(f);f=''}
+    else if(c==='\n'){row.push(f);rows.push(row);row=[];f=''}else if(c!=='\r')f+=c}
+  if(f||row.length){row.push(f);rows.push(row)}
+  const h=rows.shift();return rows.filter(r=>r.length===h.length).map(r=>Object.fromEntries(h.map((k,i)=>[k,r[i]])));
+}
+const get = async (u, type='text') => { const r = await fetch(u); if (!r.ok) throw new Error(u + ' ' + r.status); return r[type](); };
+
+let images=[], soundRows=[], starsData={};
+try {
+  [images, soundRows, starsData] = await Promise.all([
+    get('data/images_analysis.csv').then(parseCSV),
+    get('data/sounds_analysis.csv').then(parseCSV),
+    get('data/stars.json','json')
+  ]);
+} catch(e){
+  document.getElementById('gallery').innerHTML = `<p style="color:#ff8a8a">Could not load data (${e.message}). Run step 2 and start this page with <code>python app.py</code>.</p>`;
+}
+soundRows.sort((a,b)=>parseFloat(a.brightness)-parseFloat(b.brightness));
+const skies = images.filter(r=>r.keep==='True' && (starsData[r.file]||[]).length>=4);
+
+/* ===================== 1. dataset views ===================== */
+const imgCats = [...new Set(images.map(r=>r.category))];
+document.getElementById('imgStats').innerHTML =
+  `<div><b>${images.length}</b>images</div><div><b>${skies.length}</b>kept</div><div><b>${images.length-skies.length}</b>rejected</div><div><b>${Object.values(starsData).reduce((s,a)=>s+a.length,0)}</b>stars detected</div>`;
+let imgFilter='all';
+function renderChips(el, cats, current, onPick){
+  el.innerHTML = ['all',...cats].map(c=>`<button class="chip ${c===current?'on':''}" data-c="${c}">${c}</button>`).join('');
+  el.querySelectorAll('.chip').forEach(b=>b.onclick=()=>onPick(b.dataset.c));
+}
+function renderGallery(){
+  renderChips(document.getElementById('imgChips'), imgCats, imgFilter, c=>{imgFilter=c;renderGallery()});
+  const g=document.getElementById('gallery');
+  g.innerHTML = images.filter(r=>imgFilter==='all'||r.category===imgFilter).map(r=>{
+    const ok = skies.includes(r);
+    return `<div class="thumb ${ok?'':'bad'}" data-f="${r.file}" title="${r.title.replace(/"/g,'&quot;')}">
+      <img loading="lazy" src="data/images/${r.file}"><div class="tag">${r.category} · ${(+r.confidence).toFixed(2)}</div></div>`;
+  }).join('');
+  g.querySelectorAll('.thumb:not(.bad)').forEach(t=>t.onclick=()=>{
+    pendingSky = skies.findIndex(s=>s.file===t.dataset.f);
+    if (sky) loadSky(pendingSky);
+    document.getElementById('play').scrollIntoView();
+  });
+}
+renderGallery();
+
+const sndTypes=[...new Set(soundRows.map(r=>r.sound_type))];
+const maxB=Math.max(1,...soundRows.map(r=>+r.brightness));
+document.getElementById('sndStats').innerHTML =
+  `<div><b>${soundRows.length}</b>sounds</div><div><b>${soundRows.filter(r=>r.keep==='True').length}</b>used in harp</div><div><b>${sndTypes.length}</b>types</div>`;
+let sndFilter='all', previewAudio=null;
+function renderSounds(){
+  renderChips(document.getElementById('sndChips'), sndTypes, sndFilter, c=>{sndFilter=c;renderSounds()});
+  const l=document.getElementById('soundList');
+  l.innerHTML = soundRows.filter(r=>sndFilter==='all'||r.sound_type===sndFilter).map(r=>`
+    <div class="snd ${r.keep==='True'?'':'off'}"><button data-f="${r.file}">▶</button>
+      <div><div class="name">${r.name}</div><div class="type">${r.sound_type} · ${r.duration}s · by ${r.author}</div></div>
+      <div class="bar" title="brightness ${r.brightness} Hz"><i style="width:${100*r.brightness/maxB}%"></i></div></div>`).join('');
+  l.querySelectorAll('button').forEach(b=>b.onclick=()=>{ if(previewAudio)previewAudio.pause(); previewAudio=new Audio('data/sounds/'+b.dataset.f); previewAudio.play(); });
+}
+renderSounds();
+
+/* ===================== 2. harp ===================== */
+const DPR=devicePixelRatio, stage=document.getElementById('stage');
+const bg=document.getElementById('bg'), bgx=bg.getContext('2d');
+const fx=document.getElementById('fx'), ctx=fx.getContext('2d');
+const video=document.getElementById('video'), hud=document.getElementById('hud'), skyinfo=document.getElementById('skyinfo');
+let W,H,sky=null,skyIndex=0,pendingSky=-1,audio,master,landmarker;
+const sounds=[], strings=[], sparks=[], puffs=[], rings=[], shocks=[];
+function resize(){W=bg.width=fx.width=stage.clientWidth*DPR;H=bg.height=fx.height=stage.clientHeight*DPR;drawBackground()}
+new ResizeObserver(resize).observe(stage);resize();   // the stage now sizes with its panel
+
+function loadSky(i){
+  if(!skies.length) return;
+  skyIndex=(i+skies.length)%skies.length;
+  const r=skies[skyIndex], img=new Image();
+  img.onload=()=>{sky={...r,img,stars:starsData[r.file]};strings.length=0;shocks.length=0;drawBackground();updateSend();clearBlender()};
+  img.src='data/images/'+r.file;
+  skyinfo.innerHTML=`${r.title}<br><span style="opacity:.6">${r.category} · ${skyIndex+1}/${skies.length}</span>`;
+}
+function skyT(){const iw=sky.img.width,ih=sky.img.height,s=Math.max(W/iw,H/ih);return{s,ox:(W-iw*s)/2,oy:(H-ih*s)/2,iw,ih}}
+function starPos(st){const t=skyT();return{x:t.ox+st[0]*t.iw*t.s,y:t.oy+st[1]*t.ih*t.s}}
+function drawBackground(){bgx.fillStyle='#000';bgx.fillRect(0,0,W,H);if(!sky)return;const t=skyT();bgx.globalAlpha=.55;bgx.drawImage(sky.img,t.ox,t.oy,t.iw*t.s,t.ih*t.s);bgx.globalAlpha=1}
+
+function makeReverb(){const len=audio.sampleRate*3.5,ir=audio.createBuffer(2,len,audio.sampleRate);
+  for(let c=0;c<2;c++){const d=ir.getChannelData(c);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,3)}
+  const cv=audio.createConvolver();cv.buffer=ir;return cv}
+const PENTA=[0,2,4,7,9];
+function snapPenta(s){const o=Math.floor(s/12),d=s-o*12;let b=0;for(const p of PENTA.concat(12))if(Math.abs(p-d)<Math.abs(b-d))b=p;return o*12+b}
+function assignSound(L){const t=Math.min(1,Math.max(0,(L-.08*W)/(.77*W)));
+  return{sound:sounds[Math.round((1-t)*(sounds.length-1))],rate:Math.pow(2,snapPenta(Math.round((.5-t)*24))/12)}}
+function play(s,vel){const n=audio.currentTime,src=audio.createBufferSource();src.buffer=s.sound.buffer;src.playbackRate.value=s.rate;
+  const g=audio.createGain();g.gain.setValueAtTime(vel,n);g.gain.exponentialRampToValueAtTime(.001,n+3.5);src.connect(g).connect(master);src.start(n);src.stop(n+3.6)}
+
+document.getElementById('start').onclick=async e=>{
+  e.target.remove();
+  audio=new AudioContext();master=audio.createGain();master.gain.value=.9;
+  const rev=makeReverb(),wet=audio.createGain();wet.gain.value=.35;
+  master.connect(audio.destination);master.connect(rev).connect(wet).connect(audio.destination);
+  const keep=soundRows.filter(r=>r.keep==='True');let n=0;
+  await Promise.all(keep.map(async r=>{try{sounds.push({...r,buffer:await audio.decodeAudioData(await get('data/sounds/'+r.file,'arrayBuffer'))})}catch(_){}
+    hud.textContent=`Loading sounds ${++n}/${keep.length}…`}));
+  sounds.sort((a,b)=>a.brightness-b.brightness);
+  loadSky(pendingSky>=0?pendingSky:Math.floor(Math.random()*skies.length));
+  hud.textContent='Loading hand model…';
+  const fs=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  landmarker=await HandLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",delegate:"GPU"},runningMode:"VIDEO",numHands:2});
+  video.srcObject=await navigator.mediaDevices.getUserMedia({video:{width:1280,height:720}});await video.play();
+  hud.textContent=`Running · ${skies.length} skies · ${sounds.length} sounds`;
+  document.getElementById('camDot').className='dot ok';document.getElementById('camText').textContent='Camera on';
+  requestAnimationFrame(loop);
+};
+
+const actions={prev:()=>loadSky(skyIndex-1),next:()=>loadSky(skyIndex+1),rand:()=>loadSky(Math.floor(Math.random()*skies.length)),
+  undo:()=>{strings.pop();updateSend()},clear:()=>{strings.length=0;puffs.length=0;rings.length=0;shocks.length=0;updateSend()}};
+document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>sky&&actions[b.dataset.k]());
+addEventListener('keydown',e=>{if(!sky)return;const k=e.key.toLowerCase();
+  const m={arrowleft:'prev',arrowright:'next',r:'rand',z:'undo',c:'clear'}[k];
+  if(m){e.preventDefault();actions[m]()}});
+
+function toScreen(p){const vw=video.videoWidth,vh=video.videoHeight,s=Math.max(W/vw,H/vh);return{x:W-(p.x*vw*s+(W-vw*s)/2),y:p.y*vh*s+(H-vh*s)/2}}
+const dist=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y);
+function nearestStar(p,ex=-1){let b=-1,bd=1e9;sky.stars.forEach((st,i)=>{if(i===ex)return;const d=dist(p,starPos(st));if(d<bd){bd=d;b=i}});return b}
+function segX(p1,p2,p3,p4){const d=(p2.x-p1.x)*(p4.y-p3.y)-(p2.y-p1.y)*(p4.x-p3.x);if(Math.abs(d)<1e-6)return null;
+  const u=((p3.x-p1.x)*(p4.y-p3.y)-(p3.y-p1.y)*(p4.x-p3.x))/d,t=((p3.x-p1.x)*(p2.y-p1.y)-(p3.y-p1.y)*(p2.x-p1.x))/d;
+  return(u>=0&&u<=1&&t>=0&&t<=1)?t:null}
+
+let draft=null,prevTips={},lastVT=-1,hands=[];
+// pinch-to-connect tuning: hysteresis + hold time + snap radius make linking deliberate
+const PINCH_ON=.25, PINCH_OFF=.45;   // thumb–index gap as a fraction of palm length
+const HOLD_MS=400;                    // both pinches must stay on the same two stars this long
+const SNAP_PX=60;                     // a pinch only grabs a star within this radius (CSS px)
+const LOST_MS=300;                    // a hand missing longer than this cancels the draft
+const pinchOn={};
+function snapStar(p,ex=-1){const i=nearestStar(p,ex);return i>=0&&dist(p,starPos(sky.stars[i]))<=SNAP_PX*DPR?i:-1}
+const CONN=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+function loop(now){
+  requestAnimationFrame(loop);ctx.clearRect(0,0,W,H);if(!sky)return;
+  if(video.currentTime!==lastVT){lastVT=video.currentTime;hands=landmarker.detectForVideo(video,now).landmarks.map(l=>l.map(toScreen))}
+  drawStars(now);
+  const pin=[],tips={};
+  hands.forEach((h,i)=>{const r=dist(h[4],h[8])/Math.max(1,dist(h[0],h[9]));
+    const p=pinchOn[i]?r<PINCH_OFF:r<PINCH_ON;pinchOn[i]=p;
+    if(p)pin.push({x:(h[4].x+h[8].x)/2,y:(h[4].y+h[8].y)/2});else tips[i]=h[8];drawHand(h,p)});
+  for(const k in pinchOn)if(+k>=hands.length)delete pinchOn[k];
+  gestures(hands,now);
+  if(pin.length===2){
+    const a=snapStar(pin[0]),b=snapStar(pin[1],a);
+    if(!draft||a!==draft.a||b!==draft.b)draft={p:pin,a,b,since:now};   // target changed: restart the hold
+    draft.p=pin;draft.seen=now;draft.armed=a>=0&&b>=0&&now-draft.since>=HOLD_MS}
+  else if(draft){
+    if(hands.length===2){   // released with both hands still in view → commit if it was held long enough
+      const{a,b}=draft;
+      if(draft.armed&&!strings.some(s=>(s.a===a&&s.b===b)||(s.a===b&&s.b===a))){
+        const s={a,b,...assignSound(dist(starPos(sky.stars[a]),starPos(sky.stars[b]))),amp:0,last:0};
+        s.hue=180+(Math.log2(s.rate)+1)*60;strings.push(s);play(s,.3);spark(s,.5,25);updateSend();
+        for(const st of[a,b]){const P=starPos(sky.stars[st]);burst(P.x,P.y,s.hue,1.3)}}
+      draft=null}
+    else if(now-draft.seen>LOST_MS)draft=null}   // a hand left the frame: cancel
+  for(const k in tips){const p=prevTips[k];if(!p)continue;
+    for(const s of strings){const t=segX(p,tips[k],starPos(sky.stars[s.a]),starPos(sky.stars[s.b]));
+      if(t!==null&&now-s.last>180){const sp=Math.min(1,dist(p,tips[k])/(.05*W));s.last=now;s.amp=16*DPR*(.4+sp);play(s,.35+.55*sp);spark(s,t,40);
+        tdSend({t:'p',i:strings.indexOf(s),u:+t.toFixed(3),v:+(.35+.55*sp).toFixed(2)});   // ripple in the TD nebula
+        const A=starPos(sky.stars[s.a]),B=starPos(sky.stars[s.b]);burst(A.x+(B.x-A.x)*t,A.y+(B.y-A.y)*t,s.hue,.5+sp);s.haze=Math.min(1.4,(s.haze||0)+.18+.2*sp)}}}
+  prevTips=tips;
+  drawNebula();drawShocks(now);strings.forEach(s=>drawString(s,now));if(draft&&pin.length===2)drawDraft(draft,now);drawSparks();
+}
+/* ---- whole-hand gestures (streamed to TouchDesigner) ----
+   hold a fist until the ring fills, then open the hand → supernova: the shock wave plays every string it reaches */
+const NOVA_MS=1200;
+const fistState={};                   // per hand: {since,last}
+function handPose(h){const palm=Math.max(1,dist(h[0],h[9])),m=[8,12,16,20].reduce((a,i)=>a+dist(h[i],h[0]),0)/4/palm;
+  return m<1.2?'fist':m>1.7?'open':'other'}
+function segNear(P,A,B){const bx=B.x-A.x,by=B.y-A.y,t=Math.min(1,Math.max(0,((P.x-A.x)*bx+(P.y-A.y)*by)/Math.max(1e-6,bx*bx+by*by)));
+  return{t,d:Math.hypot(P.x-A.x-bx*t,P.y-A.y-by*t)}}
+function gestures(hs,now){
+  const out=[];
+  hs.forEach((h,i)=>{
+    const pose=pinchOn[i]?'pinch':handPose(h),f=fistState[i]||(fistState[i]={since:0,last:0}),P0=h[9];
+    if(pose==='fist'){if(!f.since)f.since=now;f.last=now}
+    let charge=f.since?Math.min(1,(f.last-f.since)/NOVA_MS):0;
+    if(pose!=='fist'&&f.since){
+      if(pose==='open'&&charge>=1){supernova(P0);f.since=0;charge=0}
+      else if(now-f.last>400){f.since=0;charge=0}}   // fist dropped without opening: cancel
+    if(pose==='fist'&&charge>0)drawCharge(P0,charge,now);
+    const P=pose==='pinch'?{x:(h[4].x+h[8].x)/2,y:(h[4].y+h[8].y)/2}:P0;
+    out.push([...tdPos(P),{open:1,pinch:2,fist:3,other:4}[pose],+charge.toFixed(2)])});
+  for(const k in fistState)if(+k>=hs.length)delete fistState[k];
+  tdSend({t:'h',h:out});
+}
+// canvas px per TD screen unit (TD screen height = 1)
+function tdUnit(){const t=skyT();return t.ih*t.s/(.86*Math.min(1,(16/9)/(t.iw/t.ih)))}
+// same speed as the shell in nebula_body.glsl: radius = 0.04 + 0.45 * age (TD units)
+const SHOCK_R0=.04, SHOCK_V=.45;
+function supernova(P){
+  const unit=tdUnit(),t0=performance.now(),[x,y]=tdPos(P);
+  shocks.push({x:P.x,y:P.y,t0,unit});burst(P.x,P.y,40,2.6);burst(P.x,P.y,280,1.6);
+  tdSend({t:'n',x,y,v:1});
+  strings.forEach(s=>{const q=segNear(P,starPos(sky.stars[s.a]),starPos(sky.stars[s.b])),d=q.d/unit,
+      delay=Math.max(0,(d-SHOCK_R0)/SHOCK_V)*1000;
+    if(delay>4500)return;
+    setTimeout(()=>{const now=performance.now(),i=strings.indexOf(s);
+      if(i<0)return;                                  // string was removed meanwhile
+      const v=Math.max(.25,.9-d*.5);s.last=now;s.amp=16*DPR*(.4+v);play(s,v);spark(s,q.t,30);
+      s.haze=Math.min(1.4,(s.haze||0)+.3);tdSend({t:'p',i,u:+q.t.toFixed(3),v:+v.toFixed(2)})},delay)});
+}
+function drawShocks(now){ctx.save();ctx.globalCompositeOperation='lighter';
+  for(let i=shocks.length-1;i>=0;i--){const k=shocks[i],age=(now-k.t0)/1000;
+    if(age>5){shocks.splice(i,1);continue}
+    const r=(SHOCK_R0+SHOCK_V*age)*k.unit,a=Math.exp(-age*.7);
+    ctx.strokeStyle=`rgba(255,235,210,${.55*a})`;ctx.lineWidth=(3+5*a)*DPR;ctx.beginPath();ctx.arc(k.x,k.y,r,0,7);ctx.stroke();
+    ctx.strokeStyle=`rgba(170,120,255,${.25*a})`;ctx.lineWidth=14*DPR;ctx.beginPath();ctx.arc(k.x,k.y,r*.97,0,7);ctx.stroke()}
+  ctx.restore()}
+function drawCharge(P,c,now){ctx.save();ctx.globalCompositeOperation='lighter';
+  const r=(10+30*c)*DPR,g=ctx.createRadialGradient(P.x,P.y,0,P.x,P.y,r*2);
+  g.addColorStop(0,`rgba(255,240,210,${.25+.6*c})`);g.addColorStop(.35,`rgba(255,140,60,${.35*c})`);g.addColorStop(1,'rgba(255,80,40,0)');
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(P.x,P.y,r*2,0,7);ctx.fill();
+  ctx.strokeStyle=c>=1?`rgba(255,255,255,${.6+.4*Math.sin(now*.02)})`:'rgba(255,190,120,.75)';ctx.lineWidth=3*DPR;
+  ctx.beginPath();ctx.arc(P.x,P.y,22*DPR,-Math.PI/2,-Math.PI/2+c*Math.PI*2);ctx.stroke();
+  if(c>=1){ctx.fillStyle='rgba(255,240,220,.9)';ctx.font=`${11*DPR}px system-ui`;ctx.textAlign='center';ctx.fillText('open your hand',P.x,P.y+44*DPR)}
+  ctx.restore()}
+function drawStars(now){const used=new Set(strings.flatMap(s=>[s.a,s.b]));
+  sky.stars.forEach((st,i)=>{const p=starPos(st),tw=.6+.4*Math.sin(now*.003+i*1.7);
+    ctx.strokeStyle=used.has(i)?'rgba(255,240,180,.95)':`rgba(200,230,255,${.25+.35*tw})`;ctx.lineWidth=1.2*DPR;
+    ctx.beginPath();ctx.arc(p.x,p.y,(used.has(i)?9:5+3*st[2])*DPR,0,7);ctx.stroke()})}
+function drawHand(h,p){ctx.lineWidth=2.5*DPR;ctx.strokeStyle='rgba(80,220,120,.7)';ctx.beginPath();for(const[i,j]of CONN){ctx.moveTo(h[i].x,h[i].y);ctx.lineTo(h[j].x,h[j].y)}ctx.stroke();
+  ctx.fillStyle='rgba(255,70,70,.85)';for(const q of h){ctx.beginPath();ctx.arc(q.x,q.y,3.5*DPR,0,7);ctx.fill()}
+  if(p){ctx.strokeStyle='#fa4';ctx.lineWidth=2*DPR;ctx.beginPath();ctx.arc((h[4].x+h[8].x)/2,(h[4].y+h[8].y)/2,12*DPR,0,7);ctx.stroke()}}
+function drawDraft(d,now){const[p,q]=d.p;ctx.save();ctx.setLineDash([12*DPR,9*DPR]);ctx.strokeStyle='rgba(255,255,255,.85)';ctx.lineWidth=2.5*DPR;
+  ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke();
+  // show the snap radius around each pinch, so it is clear when no star is in reach
+  ctx.setLineDash([2*DPR,6*DPR]);ctx.strokeStyle='rgba(255,255,255,.25)';ctx.lineWidth=1*DPR;
+  for(const s of[p,q]){ctx.beginPath();ctx.arc(s.x,s.y,SNAP_PX*DPR,0,7);ctx.stroke()}
+  if(d.a>=0&&d.b>=0){const A=starPos(sky.stars[d.a]),B=starPos(sky.stars[d.b]);ctx.setLineDash([3*DPR,7*DPR]);ctx.strokeStyle='rgba(255,230,150,.6)';ctx.lineWidth=1.5*DPR;
+    ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(A.x,A.y);ctx.moveTo(q.x,q.y);ctx.lineTo(B.x,B.y);ctx.stroke();ctx.setLineDash([]);
+    const k=Math.min(1,(now-d.since)/HOLD_MS);
+    if(d.armed){ctx.strokeStyle='rgba(255,233,160,.9)';ctx.lineWidth=3*DPR;ctx.beginPath();ctx.moveTo(A.x,A.y);ctx.lineTo(B.x,B.y);ctx.stroke()}
+    for(const s of[A,B]){   // hold-progress ring: fills up, then the string is ready to release
+      ctx.strokeStyle='rgba(255,233,160,.3)';ctx.lineWidth=2*DPR;ctx.beginPath();ctx.arc(s.x,s.y,14*DPR,0,7);ctx.stroke();
+      ctx.strokeStyle='#ffe9a0';ctx.lineWidth=3*DPR;ctx.beginPath();ctx.arc(s.x,s.y,14*DPR,-Math.PI/2,-Math.PI/2+k*Math.PI*2);ctx.stroke()}}
+  ctx.restore()}
+function drawTicks(a,b,col){const L=dist(a,b),n=Math.floor(L/(36*DPR)),ux=(b.x-a.x)/L,uy=(b.y-a.y)/L;ctx.strokeStyle=col;ctx.lineWidth=1.2*DPR;ctx.beginPath();
+  for(let i=1;i<n;i++){const x=a.x+ux*L*i/n,y=a.y+uy*L*i/n,h=(i%5===0?10:5)*DPR;ctx.moveTo(x+uy*h,y-ux*h);ctx.lineTo(x-uy*h,y+ux*h)}ctx.stroke()}
+function drawString(s,now){const A=starPos(sky.stars[s.a]),B=starPos(sky.stars[s.b]),L=dist(A,B),nx=-(B.y-A.y)/L,ny=(B.x-A.x)/L;s.amp*=.955;const pts=[];
+  for(let i=0;i<=50;i++){const t=i/50,o=s.amp*Math.sin(Math.PI*t)*Math.sin(now*.03*s.rate+t*3);pts.push({x:A.x+(B.x-A.x)*t+nx*o,y:A.y+(B.y-A.y)*t+ny*o})}
+  const g=.5+Math.min(1,s.amp/10),col=`hsla(${s.hue},100%,72%,`;ctx.save();ctx.globalCompositeOperation='lighter';
+  for(const[w,al]of[[12,.08*g],[6,.25*g],[2,.95]]){ctx.strokeStyle=col+al+')';ctx.lineWidth=w*DPR;ctx.shadowColor=col+'1)';ctx.shadowBlur=18*g;ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.stroke()}
+  ctx.restore();drawTicks(A,B,col+'.4)');ctx.fillStyle=col+'.75)';ctx.font=`${11*DPR}px system-ui`;
+  ctx.fillText(s.sound.name.replace(/\.(wav|mp3|aif+|flac|ogg)$/i,'').slice(0,24),(A.x+B.x)/2+nx*16*DPR,(A.y+B.y)/2+ny*16*DPR)}
+/* ---- nebula burst ---- */
+const spriteCache={};
+function puffSprite(hue){
+  const k=Math.round(hue/10)*10;
+  if(spriteCache[k])return spriteCache[k];
+  const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');
+  const gr=g.createRadialGradient(64,64,0,64,64,64);
+  gr.addColorStop(0,`hsla(${k},100%,80%,1)`);gr.addColorStop(.25,`hsla(${k},95%,60%,.55)`);
+  gr.addColorStop(.6,`hsla(${k+25},90%,45%,.15)`);gr.addColorStop(1,`hsla(${k+40},90%,40%,0)`);
+  g.fillStyle=gr;g.fillRect(0,0,128,128);return spriteCache[k]=c;
+}
+function burst(x,y,hue,power){
+  const n=Math.round(10+18*power);
+  for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,sp=(0.6+Math.random()*2.6)*power*DPR;
+    puffs.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,size:(14+Math.random()*26)*DPR,grow:(1.2+Math.random()*1.8)*DPR*power,
+      life:1,decay:.008+Math.random()*.012,hue:hue+Math.random()*70-35,rot:Math.random()*6})}
+  rings.push({x,y,r:6*DPR,life:1,hue,power});
+}
+function drawNebula(){
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  // haze that builds up around strings the more they are played
+  for(const s of strings){
+    s.haze=Math.max(0,(s.haze||0)-0.0006);
+    if(s.haze<0.01)continue;
+    if(!s.hazePts){s.hazePts=Array.from({length:9},(_,i)=>({t:(i+.5)/9,o:(Math.random()-.5)*60,sz:50+Math.random()*60,h:Math.random()*40-20}))}
+    const A=starPos(sky.stars[s.a]),B=starPos(sky.stars[s.b]),L=dist(A,B),nx=-(B.y-A.y)/L,ny=(B.x-A.x)/L;
+    for(const p of s.hazePts){const sz=p.sz*DPR*(0.7+s.haze*0.6);
+      ctx.globalAlpha=Math.min(.55,s.haze*.45);
+      ctx.drawImage(puffSprite(s.hue+p.h),A.x+(B.x-A.x)*p.t+nx*p.o*DPR-sz/2,A.y+(B.y-A.y)*p.t+ny*p.o*DPR-sz/2,sz,sz)}
+  }
+  for(let i=puffs.length-1;i>=0;i--){const p=puffs[i];
+    p.x+=p.vx;p.y+=p.vy;p.vx*=.965;p.vy*=.965;p.size+=p.grow;p.life-=p.decay;
+    if(p.life<=0){puffs.splice(i,1);continue}
+    ctx.globalAlpha=p.life*p.life*.8;ctx.drawImage(puffSprite(p.hue),p.x-p.size/2,p.y-p.size/2,p.size,p.size)}
+  ctx.globalAlpha=1;
+  for(let i=rings.length-1;i>=0;i--){const r=rings[i];r.r+=(5+7*r.power)*DPR*r.life;r.life-=.03;
+    if(r.life<=0){rings.splice(i,1);continue}
+    ctx.strokeStyle=`hsla(${r.hue},100%,80%,${r.life*.7})`;ctx.lineWidth=2.5*DPR*r.life;
+    ctx.beginPath();ctx.arc(r.x,r.y,r.r,0,7);ctx.stroke()}
+  ctx.restore();
+}
+function spark(s,t,n){for(let i=0;i<n;i++)sparks.push({s,t,v:(Math.random()<.5?-1:1)*(.004+Math.random()*.012),life:1,jx:Math.random()-.5,jy:Math.random()-.5,hue:s.hue+Math.random()*60-30})}
+function drawSparks(){ctx.save();ctx.globalCompositeOperation='lighter';
+  for(let i=sparks.length-1;i>=0;i--){const p=sparks[i];p.t+=p.v;p.life-=.018;if(p.life<=0||p.t<0||p.t>1||!strings.includes(p.s)){sparks.splice(i,1);continue}
+    const A=starPos(sky.stars[p.s.a]),B=starPos(sky.stars[p.s.b]);ctx.fillStyle=`hsla(${p.hue},100%,75%,${p.life})`;
+    ctx.beginPath();ctx.arc(A.x+(B.x-A.x)*p.t+p.jx*(1-p.life)*50,A.y+(B.y-A.y)*p.t+p.jy*(1-p.life)*50,2*DPR,0,7);ctx.fill()}ctx.restore()}
+
+/* ===================== shared: constellation data ===================== */
+function constellationData(){
+  const used=[...new Set(strings.flatMap(s=>[s.a,s.b]))];
+  return{sky_image:'data/images/'+sky.file,all_stars:sky.stars,sky_title:sky.title,sky_category:sky.category,image_aspect:sky.img.width/sky.img.height,
+    stars:used.map(i=>({id:i,x:sky.stars[i][0],y:sky.stars[i][1],brightness:sky.stars[i][2]})),
+    strings:strings.map(s=>({from:s.a,to:s.b,sound:s.sound.name,sound_type:s.sound.sound_type,pitch_rate:+s.rate.toFixed(3),hue:Math.round(s.hue)})),
+    created:new Date().toISOString()}
+}
+const pill=(dotId,textId)=>(cls,txt)=>{document.getElementById(dotId).className='dot '+cls;document.getElementById(textId).textContent=txt};
+const setTdStatus=pill('tdDot','tdText'), setBStatus=pill('bDot','bText');
+let busy=false;
+const sendBtn=document.getElementById('sendBtn');
+// called whenever the strings change
+function updateSend(){sendBtn.disabled=busy||!strings.length;pushLive()}
+
+/* ===================== 02 · TouchDesigner live nebula ===================== */
+const tdView=document.getElementById('tdView'),tdImg=document.getElementById('tdImg'),tdHint=document.getElementById('tdHint'),
+      tdHintText=document.getElementById('tdHintText'),tdInfo=document.getElementById('tdInfo');
+
+// live link: app.py writes renders/constellation_live.json, TD watches that file
+let liveTimer=null,liveKey='';
+function pushLive(){
+  if(!sky)return;
+  clearTimeout(liveTimer);
+  liveTimer=setTimeout(()=>{
+    const data=constellationData(),key=sky.file+'|'+strings.map(s=>s.a+'-'+s.b).join(',');
+    if(key===liveKey)return;liveKey=key;   // only send when the constellation actually changed
+    fetch('/api/td/constellation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+      .then(r=>r.json()).then(r=>{if(r.ok)tdInfo.textContent=`${r.strings} string${r.strings===1?'':'s'} · sent ${new Date().toLocaleTimeString()}`})
+      .catch(()=>{tdInfo.textContent='app.py not reachable'});
+  },300);
+}
+// live hand link: the page talks to TouchDesigner directly over a WebSocket (Web Server DAT ws_live, port 9980)
+let tdWs=null;
+function connectWs(){tdWs=new WebSocket('ws://localhost:9980');tdWs.onclose=()=>setTimeout(connectWs,2000)}
+connectWs();
+function tdSend(o){if(tdWs&&tdWs.readyState===1)tdWs.send(JSON.stringify(o))}
+// canvas px → TD screen space (height 1, origin centre, y up): same fit as nebula_builder.to_screen
+function tdPos(P){const t=skyT(),a=t.iw/t.ih,k=.86*Math.min(1,(16/9)/a),x=(P.x-t.ox)/(t.iw*t.s),y=(P.y-t.oy)/(t.ih*t.s);
+  return[+((x-.5)*a*k).toFixed(4),+((.5-y)*k).toFixed(4)]}
+// a fresh page has no strings yet: reset TD to an empty sky instead of keeping the last constellation
+fetch('/api/td/constellation',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({stars:[],strings:[],all_stars:[],image_aspect:16/9,sky_title:'',created:new Date().toISOString()})})
+  .then(r=>r.json()).then(r=>{if(r.ok&&!liveKey)tdInfo.textContent='Reset · press Start harp'}).catch(()=>{});
+
+// MJPEG stream from app.py; only show the <img> once a frame has arrived, reconnect if it drops
+let tdLive=false;
+function connectStream(){tdImg.src='/api/td/stream?t='+Date.now()}
+tdImg.onload=()=>{tdImg.style.visibility='visible'};
+tdImg.onerror=()=>{tdImg.style.visibility='hidden';setTimeout(connectStream,2000)};
+connectStream();
+function showTdHint(html){tdHintText.innerHTML=html;tdHint.style.display='flex'}
+async function pollTd(){
+  let res;
+  try{res=await fetch('/api/td/status',{cache:'no-store'})}
+  catch(_){setTdStatus('bad','app.py off');showTdHint('Start the server with <code>python app.py</code>.');tdLive=false;return}
+  if(!res.ok){setTdStatus('bad','app.py outdated');showTdHint('This app.py has no TouchDesigner stream.<br>Close it and run <code>python app.py</code> again.');tdLive=false;return}
+  const r=await res.json();
+  setTdStatus(r.ok?'ok':'bad',r.ok?'TouchDesigner live':'TouchDesigner off');
+  if(r.ok){tdHint.style.display='none';if(!tdLive)connectStream()}   // (re)connect when TD comes back
+  else showTdHint('Waiting for TouchDesigner…<br>Open <code>constellation_nebula.toe</code> and keep it running.');
+  tdLive=r.ok;
+}
+pollTd();setInterval(pollTd,2000);
+const toggleFs=el=>document.fullscreenElement?document.exitFullscreen():el.requestFullscreen();
+document.getElementById('tdFsBtn').onclick=()=>toggleFs(tdView);
+
+/* ===================== 03 · Blender via MCP ===================== */
+const logEl=document.getElementById('log');
+function log(m){logEl.textContent+=`[${new Date().toLocaleTimeString()}] ${m}\n`;logEl.scrollTop=1e9}
+setBStatus('','Blender idle');
+
+async function sendToBlender(){
+  if(busy||!strings.length)return;busy=true;updateSend();
+  const data=constellationData(),sentSky=sky.file;
+  setBStatus('busy','Building in Blender…');
+  log(`Sending constellation: ${data.stars.length} stars, ${data.strings.length} strings`);
+  hint('Building your galaxy in Blender…');
+  try{
+    const r=await (await fetch('/api/blender/build',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})).json();
+    (r.log||[]).forEach(l=>log('MCP · '+l));
+    if(r.ok&&sky&&sky.file!==sentSky){   // the player moved to another sky while Blender was busy
+      setBStatus('ok','Saved to history');log('Sky changed while building: galaxy saved to the history strip only');loadHistory()}
+    else if(r.ok){setBStatus('ok','Galaxy ready');currentStill=r.image;setStill();loadModel(r.model);if(!r.image)log('No volumetric render this time (see log)');if(r.blend)log('Saved renders/'+r.blend);loadHistory(r.model)}
+    else{setBStatus('bad','Blender failed');hint('Something went wrong, see the log under “How it works”')}
+  }catch(e){setBStatus('bad','app.py off');log('Error: '+e.message+' (is app.py running?)')}
+  busy=false;updateSend();
+}
+sendBtn.onclick=sendToBlender;
+addEventListener('keydown',e=>{if(sky&&e.key.toLowerCase()==='b'&&!e.ctrlKey&&!e.metaKey)sendToBlender()});
+document.getElementById('checkBtn').onclick=async()=>{
+  setBStatus('busy','Connecting…');
+  try{const r=await (await fetch('/api/blender/status')).json();
+    setBStatus(r.ok?'ok':'bad',r.ok?'Blender connected':'Blender off');log((r.tool?r.tool+': ':'')+r.text)}
+  catch(e){setBStatus('bad','app.py off');log('Error: '+e.message)}
+};
+
+/* ---------- three.js viewer ---------- */
+const view=document.getElementById('viewer'), hintEl=document.getElementById('viewHint');
+function hint(t){hintEl.firstElementChild.innerHTML=t;hintEl.style.display=t?'flex':'none'}
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(2,devicePixelRatio));
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=0.9;
+view.prepend(renderer.domElement);
+const scene3=new THREE.Scene(); scene3.background=new THREE.Color(0x010207);
+const cam3=new THREE.PerspectiveCamera(45,16/9,0.1,500);
+const HOME=new THREE.Vector3(0,7,24), TARGET=new THREE.Vector3(0,-1.5,0);
+cam3.position.copy(HOME);
+const controls=new OrbitControls(cam3,renderer.domElement);
+controls.enableDamping=true; controls.autoRotate=true; controls.autoRotateSpeed=0.5;
+controls.target.copy(TARGET); controls.maxDistance=120; controls.minDistance=2;
+const composer=new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene3,cam3));
+// strength, radius, threshold: only the brightest parts (constellation, clouds) bloom
+const bloom=new UnrealBloomPass(new THREE.Vector2(512,512),0.7,0.35,0.55);
+composer.addPass(bloom); composer.addPass(new OutputPass());
+function size3(){const w=view.clientWidth,h=view.clientHeight;if(!w||!h)return;renderer.setSize(w,h);composer.setSize(w,h);cam3.aspect=w/h;cam3.updateProjectionMatrix()}
+new ResizeObserver(size3).observe(view); size3();
+(function anim(){requestAnimationFrame(anim);controls.update();composer.render()})();
+
+let model=null, currentModel=null, currentStill=null, viewMode='3d';
+const stillImg=document.getElementById('stillImg');
+function setStill(){stillImg.src=currentStill||'';if(viewMode==='still'&&!currentStill)hint('No volumetric render for this galaxy');}
+document.querySelectorAll('#viewTabs .btn').forEach(b=>b.onclick=()=>{
+  viewMode=b.dataset.v;document.querySelectorAll('#viewTabs .btn').forEach(x=>x.classList.toggle('on',x===b));
+  stillImg.style.display=viewMode==='still'&&currentStill?'block':'none';
+  document.getElementById('rotBtn').style.display=document.getElementById('resetBtn').style.display=viewMode==='3d'?'':'none';
+  hint(viewMode==='still'&&!currentStill?'No volumetric render for this galaxy':(model?'':hintEl.firstElementChild.innerHTML));
+});
+// cloud sprites: clumps of soft blobs inside a round falloff, so each puff has an irregular, wispy edge
+const cloudTex=[0,1,2,3].map(seed=>{
+  const S=128,c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d');
+  let r=seed*9301+49297;const rnd=()=>((r=(r*9301+49297)%233280)/233280);
+  g.globalCompositeOperation='lighter';
+  for(let i=0;i<22;i++){const a=rnd()*6.283,d=rnd()*S*.28,x=S/2+Math.cos(a)*d,y=S/2+Math.sin(a)*d,rad=S*(.08+rnd()*.16);
+    const gr=g.createRadialGradient(x,y,0,x,y,rad);gr.addColorStop(0,`rgba(255,255,255,${.25+rnd()*.25})`);gr.addColorStop(1,'rgba(255,255,255,0)');
+    g.fillStyle=gr;g.fillRect(0,0,S,S)}
+  g.globalCompositeOperation='destination-in';   // fade the whole clump out towards the sprite edge
+  const fo=g.createRadialGradient(S/2,S/2,S*.1,S/2,S/2,S/2);fo.addColorStop(0,'rgba(0,0,0,1)');fo.addColorStop(1,'rgba(0,0,0,0)');
+  g.fillStyle=fo;g.fillRect(0,0,S,S);
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t});
+const gauss=()=>(Math.random()+Math.random()+Math.random()-1.5)/1.5;
+let nebula=null;
+function addNebula(root){
+  // saturated sprite clouds hugging every string (web version of the Blender volumes)
+  if(nebula){scene3.remove(nebula);nebula.traverse(o=>{o.geometry&&o.geometry.dispose();o.material&&o.material.dispose()})}
+  nebula=new THREE.Group();
+  root.updateMatrixWorld(true);
+  root.traverse(o=>{
+    if(!o.isMesh||!/^String/.test(o.name))return;
+    const box=new THREE.Box3().setFromObject(o),A=new THREE.Vector3(),B=new THREE.Vector3();
+    // the tube's two ends: walk its vertices and keep the farthest pair along the main axis
+    const pos=o.geometry.attributes.position,v=new THREE.Vector3(),axis=box.getSize(new THREE.Vector3());
+    let lo=1e9,hi=-1e9;const ax=axis.x>=axis.y&&axis.x>=axis.z?'x':axis.y>=axis.z?'y':'z';
+    for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld);if(v[ax]<lo){lo=v[ax];A.copy(v)}if(v[ax]>hi){hi=v[ax];B.copy(v)}}
+    const hsl={};(o.material.emissive||new THREE.Color(1,1,1)).getHSL(hsl);
+    const col=new THREE.Color().setHSL(hsl.h,1,.55);
+    cloudTex.forEach((tex,k)=>{
+      const pts=[],n=10;
+      for(let i=0;i<n;i++){const t=Math.random();
+        pts.push(A.x+(B.x-A.x)*t+gauss()*.55,A.y+(B.y-A.y)*t+gauss()*.55,A.z+(B.z-A.z)*t+gauss()*.55)}
+      const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
+      // normal (not additive) blending: overlapping puffs keep their colour instead of burning out to white
+      nebula.add(new THREE.Points(g,new THREE.PointsMaterial({size:2.2+k*.5,map:tex,color:col,transparent:true,opacity:.55,
+        depthWrite:false,blending:THREE.NormalBlending,sizeAttenuation:true})));
+    });
+  });
+  scene3.add(nebula);
+}
+// per-object glow so the dense galaxy doesn't wash the constellation out
+const GLOW=[[/^Star_/,1.1],[/^String/,1.2],[/^SkyStars/,.7],[/^GalaxyCore/,.6],[/^GalaxyArms/,.35],[/^FarStars/,.5]];
+const glowFor=name=>{for(const[re,v]of GLOW)if(re.test(name))return v;return 1};
+function loadModel(url){
+  currentModel=url; hint('Loading 3D model…');
+  new GLTFLoader().load(url+'?t='+Date.now(), g=>{
+    if(model){scene3.remove(model);model.traverse(o=>{o.geometry&&o.geometry.dispose()})}
+    model=g.scene;
+    model.traverse(o=>{
+      if(!o.isMesh)return;
+      // glTF materials can be shared between meshes, so give each mesh its own copy before tuning
+      const m=o.material=o.material.clone();
+      if(m.emissive && m.emissive.getHex()===0 && m.color) m.emissive.copy(m.color);
+      m.emissiveIntensity=glowFor(o.name);
+      if(m.color) m.color.set(0x000000);
+    });
+    scene3.add(model); addNebula(model); skyBackdrop.style.display='none'; if(viewMode==='3d')hint('');
+    document.querySelectorAll('#history button').forEach(b=>b.classList.toggle('on',b.dataset.u===url));
+  }, undefined, e=>hint('Could not load model: '+e.message));
+}
+// a new sky (or a page refresh) starts with an empty Blender view: never show the previous sky's galaxy
+const skyBackdrop=document.getElementById('skyBackdrop');
+const escHtml=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function clearBlender(){
+  if(model){scene3.remove(model);model.traverse(o=>{o.geometry&&o.geometry.dispose()});model=null}
+  if(nebula){scene3.remove(nebula);nebula.traverse(o=>{o.geometry&&o.geometry.dispose();o.material&&o.material.dispose()});nebula=null}
+  currentModel=null;currentStill=null;stillImg.removeAttribute('src');stillImg.style.display='none';
+  document.querySelectorAll('#history button').forEach(b=>b.classList.remove('on'));
+  if(sky){
+    skyBackdrop.src='data/images/'+sky.file;skyBackdrop.style.display='block';
+    hint(`New sky: <b>${escHtml(sky.title)}</b><br>Draw strings, then press <b>Send to Blender</b>.`);
+  }
+  if(!busy)setBStatus('','Blender idle');
+}
+document.getElementById('rotBtn').onclick=e=>{controls.autoRotate=!controls.autoRotate;e.currentTarget.classList.toggle('on',controls.autoRotate)};
+document.getElementById('resetBtn').onclick=()=>{cam3.position.copy(HOME);controls.target.copy(TARGET);controls.update()};
+document.getElementById('fsBtn').onclick=()=>toggleFs(view);
+
+async function loadHistory(select){
+  try{
+    const list=await get('/api/renders','json');
+    const h=document.getElementById('history');
+    h.innerHTML=list.slice(0,16).map(e=>{const u=e.model;const m=u.match(/(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})/);
+      return `<button class="btn" data-u="${u}" data-i="${e.image||''}">✦ ${m?`${m[2]}/${m[3]} ${m[4]}:${m[5]}`:u}</button>`}).join('');
+    h.querySelectorAll('button').forEach(b=>b.onclick=()=>{currentStill=b.dataset.i||null;setStill();
+      stillImg.style.display=viewMode==='still'&&currentStill?'block':'none';loadModel(b.dataset.u)});
+    if(select)h.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.u===select));
+  }catch(_){}
+}
+loadHistory();
+</script>
+</body>
+</html>

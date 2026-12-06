@@ -1,0 +1,18 @@
+# server (app.py)
+mcp
+anthropic
+faster-whisper
+kokoro-onnx
+espeakng-loader
+numpy
+
+# notebooks (step1, step2)
+requests
+pandas
+pillow
+matplotlib
+torch
+transformers
+scipy
+librosa
+soundfile
